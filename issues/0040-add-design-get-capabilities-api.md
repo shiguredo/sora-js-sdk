@@ -3,16 +3,16 @@
 - Priority: Medium
 - Created: 2026-06-09
 - Model: Opus 4.7
-- Branch: feature/design-get-capabilities-api
-- Polished: 2026-10-16
+- Branch: feature/add-design-get-capabilities-api
+- Polished: 2026-12-17
 
 ## 目的
 
 SDK 利用者がブラウザの機能対応状況を起動時に判定できるよう、Capability 公開 API を設計する。
 
-最初のユースケースは「`compress: true` の DataChannel シグナリングが使えるか」。現状 `src/utils.ts` の `compressMessage` / `decompressMessage` は `CompressionStream("deflate")` / `DecompressionStream("deflate")` を使うが、これらが `globalThis` に存在しないブラウザでは `compress: true` 経路で失敗する。失敗は `src/base.ts` の `abend` / `disconnectDataChannel` / `sendSignalingMessage` / `sendStatsMessage` の try/catch なし `await` では unhandled rejection になり、公開 `sendMessage` では reject がそのまま呼び出し側へ伝播する。
+最初のユースケースは「`compress: true` の DataChannel シグナリングが使えるか」。現状 `src/utils.ts` の `compressMessage` / `decompressMessage` は `CompressionStream("deflate")` / `DecompressionStream("deflate")` を使うが、これらが `globalThis` に存在しないブラウザでは `compress: true` 経路で失敗する。失敗は `src/base.ts` の `abend` / `disconnectDataChannel` / `sendSignalingMessage` / `sendStatsMessage` の try/catch なし `await` では unhandled rejection になり、公開 `sendMessage` / `sendMessageToReceivers` では reject がそのまま呼び出し側へ伝播する。
 
-対症療法的に各送信箇所で try/catch を入れる方針 (issue 0004 / 0034 の compress 部分) は誤りで、本来は **判定可能なものは判定する** (LBYL) べき。0004 / 0034 はこの方針転換によって closed 済みであり、本 issue がその設計を担う。判定結果は SDK 内部で握りつぶさず `Sora.getCapabilities()` のような API で利用者に公開し、UI 出し分けや接続オプションの判断を利用者が行えるようにする。WebRTC の `RTCRtpSender.getCapabilities()` / `MediaDevices.getSupportedConstraints()` と同じ作法に揃える。
+対症療法的に各送信箇所で try/catch を入れる方針 (issue 0004 / 0034 の compress 部分) は誤りで、本来は **判定可能なものは判定する** (LBYL) べき。0004 / 0034 は compress 部分を本 issue に移管して closed 済みであり、本 issue がその設計を担う。判定結果は SDK 内部で握りつぶさず `Sora.getCapabilities()` のような API で利用者に公開し、UI 出し分けや接続オプションの判断を利用者が行えるようにする。WebRTC の `RTCRtpSender.getCapabilities()` / `MediaDevices.getSupportedConstraints()` と同じ作法に揃える。
 
 API は **将来 codec / simulcast などの他の機能判定も追加できる汎用形** で設計する。本 issue のスコープは **API 設計のみ**。実装と既存箇所の組み込みは別 issue で行う。
 
@@ -32,7 +32,7 @@ Medium。issue 0004 / 0034 の方針転換 (双方 closed 済み) の前提と�
 
 - 圧縮実装: `src/utils.ts` の `compressMessage` / `decompressMessage` (いずれも deflate 固定)
 - 呼び出し: `src/base.ts` 内 (`compressMessage` は 7 箇所、`decompressMessage` は 1 箇所)
-  - `compressMessage`: `abend`、`disconnectDataChannel`、`sendSignalingMessage`、`sendStatsMessage`、公開 `sendMessage`、`rpc` の notification / 通常リクエストの 2 経路
+  - `compressMessage`: `abend`、`disconnectDataChannel`、`sendSignalingMessage`、`sendStatsMessage`、`sendMessagingDataChannelMessage` (公開 `sendMessage` と公開 `sendMessageToReceivers` の共通送信経路)、`rpc` の notification / 通常リクエストの 2 経路
   - `decompressMessage`: メッセージング用 DataChannel (`#label`) の onmessage (直接呼び出し)
   - 補足: `src/utils.ts` の `parseDataChannelEventData` も `decompressMessage` を呼び、signaling / notify / push / stats / rpc の 5 つの DataChannel onmessage から使われる
 - すべて `signalingOfferMessageDataChannels.*.compress === true` 分岐内 (`rpc` 分岐は `dataChannelSettings?.compress`)。ただし `rpc` の 2 箇所は `.catch` 付きのため、reject しても unhandled rejection にはならない
@@ -81,16 +81,18 @@ Medium。issue 0004 / 0034 の方針転換 (双方 closed 済み) の前提と�
 2. **戻り値の型**: 機能単位プロパティの object (案 a)。1 機能に 1 プロパティとし、将来 codec / simulcast などの判定をプロパティ追加で拡張できるようにする。機能の組 (案 b) は今回の単一判定には階層が過剰なため不採用
 3. **判定対象**: `CompressionStream("deflate")` と `DecompressionStream("deflate")` の両方が `globalThis` に存在するか (deflate のみ)。送信 (`compressMessage`) と受信 (`parseDataChannelEventData` / `decompressMessage`) の両経路が使われるため、片方での代表は経路の保証にならない。gzip 等他アルゴリズムは SDK が使用しないため対象外
 4. **同期 / 非同期**: 同期 (両クラスの存在確認で判定が完了するため)
-5. **TypeScript 型公開**: 戻り値型を `SoraCapabilities` として named export する
+5. **TypeScript 型公開**: 戻り値型を `SoraCapabilities` として named export する (既存の型 export に合わせて `export type` で型のみ公開する)
 6. **`getCapabilities()` 結果と SDK 内部挙動の関係**: 本 issue は判定結果の公開のみ。SDK 内部が `compress: true` 経路で実際にどう振る舞うか (起動時拒否 / 接続時拒否 / 例外 throw) は別 issue で決める
 7. **既存のブラウザ要件との関係**: README / sora-js-sdk スキルの要件 (Chrome / Edge 80 以降、Firefox 113 以降、Safari 16.4 以降) に従う。対応ブラウザでは compress 判定は常に true になり、主用途は要件外ブラウザでの事前検出 (未対応の UI 表示) である
 
 API シグネチャ:
 
 ```ts
-Sora.getCapabilities(): {
+type SoraCapabilities = {
   dataChannelSignalingCompress: boolean
 }
+
+Sora.getCapabilities(): SoraCapabilities
 ```
 
 判定はブラウザ全体の CompressionStream 対応であり、stats / rpc / notify / push / メッセージング用 DataChannel の compress 経路も同じ判定に依存する (notify / push は受信のみ、他は送信・受信の両方)。プロパティ名は最初のユースケース (シグナリング) を代表とし、他の経路への適用は後続の実装 issue で共通の判定関数を使って扱う。
