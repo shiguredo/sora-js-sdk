@@ -4,7 +4,7 @@
 - Created: 2026-09-30
 - Completed: {YYYY-MM-DD}
 - Branch: feature/fix-preserve-error-details-in-logs
-- Polished: 2026-09-30
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -57,7 +57,7 @@ try {
 
 ### 同じ onclose でも data の形が経路で異なる
 
-`src/base.ts` の `abend` / `monitorWebSocketEvent` / `disconnectWebSocket` は同じ `onclose` に `{ code, reason }` の plain object を渡しており、上記の `ConnectError` を渡す経路と data の形が異なる。
+`src/base.ts` の `abend` / `abendPeerConnectionState` / `monitorWebSocketEvent` / `disconnectWebSocket` / `disconnect` は同じ `onclose` に `{ code, reason }` の plain object を渡しており、上記の `ConnectError` を渡す経路と data の形が異なる。
 
 ### DataChannel send 失敗ログは message のみ
 
@@ -101,7 +101,7 @@ connection.on("timeline", (event) => {
   // (JSON.stringify は "{}"、Object.keys とスプレッドは [] になる)
   console.log(data.constructor.name, data.name, data.code, data.reason);
   // 現状: Error Error undefined undefined
-  // 期待: ConnectError ConnectError 1006 ""
+  // 期待: Object ConnectError 1006 ""
 });
 try {
   await connection.connect();
@@ -118,6 +118,11 @@ Sora サーバーもモックも不要で、到達できないポートへ接続
 fixture (`e2e-tests/connect_error_timeline/main.ts`) の要点:
 
 ```ts
+import Sora from "sora-js-sdk";
+import { setSoraJsSdkVersion } from "../src/misc";
+
+setSoraJsSdkVersion();
+
 const signalingUrl = new URLSearchParams(window.location.search).get("signalingUrl") ?? "";
 const connection = Sora.connection(signalingUrl).recvonly("sora");
 const oncloseEvents: Array<Record<string, unknown>> = [];
@@ -135,16 +140,21 @@ connection.on("timeline", (event) => {
     ownKeys: data === undefined ? null : Object.keys(data),
   });
 });
-try {
-  await connection.connect();
-} catch {
-  // reject 側は別途確認する
-}
-const timelineElement = document.querySelector<HTMLElement>("#timeline");
-if (timelineElement) {
-  timelineElement.dataset.onclose = JSON.stringify(oncloseEvents);
-}
+
+document.querySelector("#connect")?.addEventListener("click", async () => {
+  try {
+    await connection.connect();
+  } catch {
+    // reject 側は別途確認する
+  }
+  const timelineElement = document.querySelector<HTMLElement>("#timeline");
+  if (timelineElement) {
+    timelineElement.dataset.onclose = JSON.stringify(oncloseEvents);
+  }
+});
 ```
+
+HTML (`e2e-tests/connect_error_timeline/index.html`) には `#connect` ボタン、`#timeline`、`#sora-js-sdk-version` 要素を置くこと。
 
 テスト (`e2e-tests/tests/connect_error_timeline.test.ts`):
 
@@ -224,26 +234,27 @@ timelineOnclose=[{"constructorName":"Error","name":"Error","message":"Signaling 
 
 ## 設計方針
 
-- `src/utils.ts` に、`unknown` からエラー詳細の plain object (`{ name, message, code?, reason? }`) を組み立てる内部ヘルパを追加する。`Error` 以外が throw された場合も `String(value)` を message にして情報を捨てない。
-- `writeWebSocketTimelineLog("onclose", error)` と `writeWebSocketSignalingLog("onerror", error)` は `Error` をそのまま渡さず、上記ヘルパの結果を渡す。timeline / signaling イベントはログ用途であり、公開 API の型 (`TimelineEvent.data` / `SignalingEvent.data` は `unknown`) は変更しない。
-- 同じ `onclose` イベントの data の形を経路ごとに変えない。形式そのものの統一は 0074 が扱うため、本 issue では「どの形を採るにしても、その経路のエラー詳細が data から取得できること」を満たす。
-- DataChannel send 失敗ログは `name` と `message` の両方が記録されるようにする (文字列のままなら `${name}: ${message}`、plain object にするなら `name` / `message` を持つ形)。
+- `src/utils.ts` に、`unknown` からエラー詳細の plain object (`{ name, message, code?, reason? }`) を組み立てる内部ヘルパを追加する。`Error` と `DOMException` は `name` / `message` を保持し、`code` / `reason` は数値・文字列のプロパティがある場合だけ含める。`Error` でも `DOMException` でもない値は `String(value)` を message にした詳細を返し、message が `undefined` のままにならないようにする。
+- `writeWebSocketTimelineLog("onclose", error)` (単一 URL 経路の `getSignalingWebSocket`、`signaling`、`monitorSignalingWebSocketEvent`) と `writeWebSocketSignalingLog("onerror", error)` (`monitorSignalingWebSocketEvent`) は `Error` をそのまま渡さず、上記ヘルパの結果を渡す。`monitorWebSocketEvent` の `ws.onerror` は data を渡していないため本 issue では変更しない。timeline / signaling イベントはログ用途であり、公開 API の型 (`TimelineEvent.data` / `SignalingEvent.data` は `unknown`) は変更しない。
+- 0074 は pending で、WebSocket シグナリングログの形式統一はまだ結論が出ていない。本 issue では形式の統一は行わず、既存の経路ごとの形を維持したままエラー詳細だけが失われないようにする (単一 URL 経路の `onclose` は `{ name, message, code, reason }`、`abend` などの `onclose` は `{ code, reason }` のまま)。0074 が closed になっている場合は 0074 の形式に従う。
+- DataChannel send 失敗ログは、上記ヘルパの結果 (`{ name, message }` の plain object) を `writeDataChannelSignalingLog` に渡し、`name` と `message` の両方が記録されるようにする。`Error` 以外の値が throw された場合もヘルパが `String(value)` を message にするため、値が失われない。
 - `ConnectError` を export するかどうかは 0081 の判断に従い、本 issue では変更しない。
 
 ## 完了条件
 
 - 単一 URL 経路で `connect()` が失敗したとき、`timeline` の `onclose` イベント data から `name` / `message` / `code` / `reason` を取得できる
-- `signaling` の `onerror` イベント data から `name` / `message` を取得できる
-- 同じ `onclose` の data の形が単一 URL 経路と `abend` 経路で揃っている (0074 の結論に従う。0074 が未着手の場合は詳細が失われない形になっていればよい)
+- `monitorSignalingWebSocketEvent` の `signaling` の `onerror` イベント data から `name` / `message` を取得できる (`monitorWebSocketEvent` の `ws.onerror` は data を渡していないため本 issue では変更しない)
+- 単一 URL 経路の `onclose` イベント data にエラー詳細 (`name` / `message` / `code` / `reason`) が含まれ、`abend` などの `onclose` 経路でも `code` / `reason` が失われない (形式の統一は 0074 に従う。0074 が pending の場合は経路ごとの形式のままでよい)
 - DataChannel send 失敗ログに `name` と `message` の両方が含まれる
 - `Error` 以外の値が throw された場合もログに値が残る (message が `undefined` にならない)
 - `TimelineEvent` / `SignalingEvent` の型と公開 API に変更が無い
-- 追加したヘルパの単体テストが追加されている (`Error` / `DOMException` / `Error` 以外の値)
+- 追加したヘルパの単体テストが追加されている (`Error` / `DOMException` / `Error` 以外の値のそれぞれについて期待する `{ name, message, code?, reason? }` を検証する)
+- ヘルパの結果を `createTimelineEvent` / `createSignalingEvent` に渡したときに `structuredClone` 後も data が詳細を保持することの単体テストが追加されている
 - 再現手順に記載した E2E テストが `e2e-tests/` に追加され、通ること
 - `vp test run` / `vp check` / `vp exec tsc --noEmit` が通る
 - `CHANGES.md` の `## develop` に `[FIX]` が追記されている
 
-テスト戦略: `createTimelineEvent` / `createSignalingEvent` と追加するヘルパは jsdom 上で実行できるため、`Error` / `DOMException` / 文字列を渡したときに data が詳細を保持することは単体テストで検証できる。WebSocket の `onclose` から `ConnectError` が組み立てられる経路は、再現手順に記載した E2E テスト (到達できないポートへの接続) で検証する。
+テスト戦略: 追加するヘルパは jsdom 上で実行できるため、`Error` / `DOMException` / `Error` 以外の値 (文字列・`undefined` など) を渡したときの戻り値を単体テストで検証する。`createTimelineEvent` / `createSignalingEvent` にヘルパの結果を渡したときに `structuredClone` 後も data が詳細を保持することも単体テストで検証する。WebSocket の `onclose` から `ConnectError` が組み立てられる経路は、再現手順に記載した E2E テスト (到達できないポートへの接続) で検証する。
 
 ## 解決方法
 
