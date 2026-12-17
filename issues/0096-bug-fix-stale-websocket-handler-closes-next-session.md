@@ -3,7 +3,7 @@
 - Created: 2026-10-06
 - Completed: {YYYY-MM-DD}
 - Branch: feature/fix-stale-websocket-handler-closes-next-session
-- Polished: 2026-10-12
+- Polished: 2026-12-17
 
 ## 目的
 
