@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: Opus 4.7
 - Branch: feature/refactor-deduplicate-npm-install-step
-- Polished: 2026-10-16
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -29,19 +29,26 @@ Low。CI / publish ジョブの動作には影響しない。DRY 違反の整理
 
 ## 設計方針
 
-以下のいずれかを検討する。実装時に検証して決定する。
+次の優先順位で実装時に検証して決定する。
+
+1. 案 C を検証し、実装時点の Node 24 以上の同梱 npm が Trusted Publishing 要件 (npm 11.5.1+) を満たせば案 C を採用する
+2. 案 C が満たせない場合は、0057 が未マージなら 0057 のジョブ統合に合わせて案 A を採用する
+3. 0057 がマージ済みで重複が既に消滅している場合は、案 B の要否を再評価し、不要なら本 issue を closed にする
 
 ### 案 A: 2 ジョブを 1 ジョブに統合
 
 - 0057 (open, canary / latest publish ジョブ統合) と合わせて実施すると、`npm install -g npm@latest` が自然に 1 箇所になる
 - 0057 と本 issue は強い相互依存があるため、どちらか先に実装する側で他方も解消できる可能性が高い
 - **0057 が先にマージされた場合**は重複自体が消滅済みのため、案 B / 案 C によるさらなる改善の必要性を再評価し、不要なら本 issue は closed にする
+- 変更対象は 0057 で統合される `.github/workflows/npm-publish.yml` の `npm-publish` ジョブの `npm install -g npm@latest` ステップ 1 箇所
 
 ### 案 B: composite action 化
 
 - `shiguredo/github-actions` リポジトリに `npm-install-latest` のような composite action を追加し、両ジョブからそれを呼び出す
 - リポジトリ間依存が増える代わりに、他リポジトリ (`sora-devtools` 等) でも再利用できる
 - composite action 内に `npm install -g npm@latest` を含めるか、対象 npm バージョンを引数で受け取るかは設計時に決める
+- `shiguredo/github-actions` リポジトリへの変更は本リポジトリの外になるため、採用時は `shiguredo/github-actions` 側に別 issue を起票してから本リポジトリの `.github/workflows/npm-publish.yml` の両 publish ジョブを変更する
+- action の参照は `shiguredo/github-actions/.github/actions/<action-name>@main` の形式になる (`shiguredo/*` の action は `@main` 参照)
 
 ### 案 C: `node-version` 昇格で代替できるか検証
 
@@ -50,12 +57,14 @@ Low。CI / publish ジョブの動作には影響しない。DRY 違反の整理
 - 実装時にも Node と同梱 npm の対応を再確認する (対応はリリースのたびに変わるため)
 - 満たせるなら案 A / B を検討せず `npm install -g npm@latest` を完全削除できる。ただし npm@latest (12.0.2) と違い、昇格後の同梱 npm 11.x は要件を満たすが npm 12 系の新挙動は取り込まれない点に留意する
 - 満たせないなら案 A / B に戻る
+- 変更対象は `.github/workflows/npm-publish.yml` の `npm-publish-canary` / `npm-publish` ジョブの `voidzero-dev/setup-vp` の `node-version` (22 → 24 以上) と、`npm install -g npm@latest` ステップ 2 箇所の削除。0057 が先にマージされている場合は統合後の `npm-publish` ジョブ 1 箇所に対して同じ変更を行う
 
 ## 完了条件
 
 - `npm install -g npm@latest` の重複が解消されている (1 箇所のみ、または完全削除)
 - canary と latest の publish 経路が同じ npm CLI バージョンで動くことが保証されている (動作確認は次回 canary tag push 時に行う)
 - Trusted Publishing 要件 (npm 11.5.1+) が引き続き満たされている
+- `CHANGES.md` の `## develop` 配下の `### misc` に変更履歴を追記する (shiguredo-changelog 規約に従う)
 
 ## スコープ外
 
