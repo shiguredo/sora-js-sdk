@@ -3,7 +3,7 @@
 - Created: 2026-10-06
 - Completed: {YYYY-MM-DD}
 - Branch: feature/fix-send-answer-returns-without-sending
-- Polished: 2026-10-14
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -15,12 +15,12 @@
 
 Medium。ガード不成立で実際に意味を持つのは「`this.ws` が null」と「`this.pc` が null」の 2 状態であり、通常フローでは発生しない (現状の分析参照)。ユーザーが制御できない次の経路で発生する。
 
-- **offer 受信直後の WebSocket 切断** (本 issue の主対象)。`signaling()` が resolve した直後、`monitorSignalingWebSocketEvent()` の interval (100ms) が `this.ws` の `onclose` / `onerror` を差し替えるまでの間に WebSocket が閉じた場合。この間に閉じると、`signaling()` の `ws.onclose` は `signalingTerminate()` だけを呼び (Promise は settle 済みのため reject できない)、`connect()` を reject する経路が残らない。answer はサーバへ届かず、`connect()` は `connectionTimeout` (既定 60000ms) まで決着しない。決着しても `ConnectError` ではなく `Error("Signaling connection timeout")` で reject する
+- **offer 受信直後の WebSocket 切断** (本 issue の主対象)。`signaling()` が resolve した直後、`monitorSignalingWebSocketEvent()` の interval (100ms) が `this.ws` の `onclose` / `onerror` を差し替えるまでの間に WebSocket が閉じた場合。この間に閉じると、`signaling()` の `ws.onclose` は `signalingTerminate()` と `reject(error)` を呼ぶが、Promise は settle 済みのため reject は無視される。`signalingTerminate()` → `initializeConnection()` が `clearConnectionTimeout()` を呼ぶため接続タイムアウトのタイマーも消え、answer はサーバへ届かず、`connect()` は宙吊りになる
 - **接続中の `disconnect()` との race**。`disconnect()` が `ws` / `pc` を null 化した直後に `sendAnswer()` へ到達した場合。この経路は issue 0094 (High) が「接続中に `disconnect()` すると `connect()` が戻らなくなる」として対象にしているため、本 issue では扱わず、対象の分離を「現状」に明記する
 
 発火は狭い時間窓に依存するため High とはしないが、発生すると `connect()` が実質宙吊りになるため放置しない。
 
-`issues/closed/0007-bug-fix-send-answer-ws-send-uncaught-exception.md` は、`readyState` が OPEN ではないときと `ws.send` が throw したときの cleanup を扱う。同 issue は「`ws` が null の場合は従来どおり何もせず return する」と明記しており、ガード不成立の無言 return 経路は含まない。
+`issues/closed/0007-bug-fix-send-answer-ws-send-uncaught-exception.md` は、`readyState` が OPEN ではないときと `ws.send` が throw したときの cleanup を扱う。同 issue は「ws が null の場合は従来どおり何もせず return」と明記しており、ガード不成立の無言 return 経路は含まない。
 
 ## 現状
 
@@ -32,9 +32,9 @@ Medium。ガード不成立で実際に意味を持つのは「`this.ws` が nul
 
 ### ガード不成立になる経路の分析
 
-`createAnswer()` (src/base.ts) は通常・simulcast の両分岐で必ず `setLocalDescription()` してから return するため、成功後は `pc.localDescription` が null にならない。`connectPeerConnection()` (src/base.ts) は最初の await (`RTCPeerConnection.generateCertificate`) のあとで必ず `this.pc` を代入する。したがって通常フローではガードは常に成立し、不成立になるのは pc 代入から `sendAnswer()` 到達までの間に接続中断が入った場合だけである。中断で `sendAnswer()` に無言 return を残すのは次の 2 経路である:
+`createAnswer()` (src/base.ts) は通常・simulcast の両分岐で必ず `setLocalDescription()` してから return するため、成功後は `pc.localDescription` が null にならない。`connectPeerConnection()` (src/base.ts) は最初の await (`RTCPeerConnection.generateCertificate`) のあとで必ず `this.pc` を代入する。したがって通常フローではガードが成立するが、pc の代入の前後で接続中断が入り、pc / ws / localDescription のいずれかが欠けたまま `sendAnswer()` に到達するとガードは不成立になる。中断で `sendAnswer()` に無言 return を残すのは次の 2 経路である:
 
-- **WebSocket 切断**: 上記の offer 受信直後 (monitor 未装着) の閉じた場合。このとき `generateCertificate` の await から続行した `multiStream` は新しい `RTCPeerConnection` を作り、`this.ws` が null のままガード不成立で無言 return する。`onIceCandidate()` は gather 完了で resolve するが、answer は送られないため接続は `"connected"` にならず、`waitChangeConnectionStateConnected()` が宙吊りになる。この経路は issue 0094 が扱う中断 (タイムアウト / `disconnect()`) のどちらでもなく、0094 の完了条件にも含まれない
+- **WebSocket 切断**: 上記の offer 受信直後 (monitor 未装着) の閉じた場合。このとき `generateCertificate` の await から続行した `multiStream` は新しい `RTCPeerConnection` を作り、`this.ws` が null のままガード不成立で無言 return する。`onIceCandidate()` は gather 完了で resolve するが、answer は送られないため接続は `"connected"` にならず、`waitChangeConnectionStateConnected()` が宙吊りになる。接続タイムアウトは接続冒頭の `await this.disconnect()` 内の `initializeConnection()` が `clearConnectionTimeout()` を呼んで既に消しているため発火せず、`connect()` は決着しない。この経路は issue 0094 が扱う中断 (タイムアウト / `disconnect()`) のどちらでもなく、0094 の完了条件にも含まれない
 - **`disconnect()` / タイムアウトとの race**: `setRemoteDescription()` / `createAnswer()` の await 中に `disconnect()` や接続タイムアウトが `pc` を null 化した場合。in-flight の操作が throw すれば catch で終わるが、null ガード (`if (!this.pc) return;`) を通過した場合は `onIceCandidate()` が宙吊りになる。この経路は 0094 が対象とするため、本 issue の修正で合わせて解消されるが、主対象にはしない
 
 ## 設計方針
