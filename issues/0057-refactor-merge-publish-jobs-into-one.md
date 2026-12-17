@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: Opus 4.7
 - Branch: feature/refactor-merge-publish-jobs-into-one
-- Polished: 2026-10-16
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -47,7 +47,8 @@ npm-publish:
         registry-url: https://registry.npmjs.org
         # このジョブは artifact の dist/ をダウンロードして `npm publish` するだけで vp / 依存関係を使わないため自動 install を無効化する
         run-install: false
-    - uses: actions/download-artifact@<SHA> # vX.Y.Z
+    - name: Download Artifact
+      uses: actions/download-artifact@<SHA> # vX.Y.Z
       with:
         name: sora-js-sdk-dist
         path: dist/
@@ -59,7 +60,7 @@ npm-publish:
 
 補足:
 
-- 各 action の参照先は現行どおりコミット SHA 固定 + `# バージョン` コメント形式 (`uses: actions/checkout@<コミット SHA> # vX.Y.Z`) を維持する。`<SHA>` は実装時に `verify-version` / `build` ジョブで使われている現行値へ置き換える
+- 各 action の参照先は現行どおりコミット SHA 固定 + `# バージョン` コメント形式 (`uses: actions/checkout@<コミット SHA> # vX.Y.Z`) を維持する。`<SHA>` には実装時に現行ファイルの対応する action (`actions/checkout` / `voidzero-dev/setup-vp` / `actions/download-artifact`) と同じ値を入れる
 - `npm install -g npm@latest` 直前のコメント (`# pnpm publish は CI では正常に動作しない` + 参照 URL) は現行どおり 1 箇所へ引き継ぐ (文面・配置の整理は 0055 (open) のスコープ)
 
 ### 検証ポイント
@@ -82,6 +83,7 @@ npm-publish:
 - `verify-version` / `build` ジョブに変更がない
 - `slack_notify` の `needs:` から `npm-publish-canary` が削除されている
 - Trusted Publishing 設定 (npmjs.com) に変更がない
+- `CHANGES.md` の `## develop` 配下の `### misc` に変更履歴を追記する (shiguredo-changelog 規約に従う)
 
 ## スコープ外
 
