@@ -4,7 +4,7 @@
 - Created: 2026-09-30
 - Completed: {YYYY-MM-DD}
 - Branch: feature/fix-preserve-caught-error-on-connect
-- Polished: 2026-09-30
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -30,7 +30,8 @@ try {
 }
 ```
 
-- `testSignalingUrlCandidate` 自身が `ws.onclose` で `reject(new Error("Signaling URL candidate WebSocket closed"))` としており、`CloseEvent` の code / reason は `writeWebSocketSignalingLog("signaling-url-candidate", { type: "close", ... })` のログにしか残らない。timeout / onerror も `new Error("Signaling URL candidate timed out")` / `new Error("Signaling URL candidate WebSocket error")` で、どの候補で何が起きたかは reject 値から読み取れない。
+- `testSignalingUrlCandidate` 自身が `ws.onclose` で `reject(new Error("Signaling URL candidate WebSocket closed"))` としており、`CloseEvent` の code / reason は `writeWebSocketSignalingLog("signaling-url-candidate", { type: "close", ... })` のログにしか残らない。timeout / onerror も `new Error("Signaling URL candidate timed out")` / `new Error("Signaling URL candidate WebSocket error")`、勝者確定後に別候補が open したときは `new Error("Signaling URL candidate already resolved")` で、どの候補で何が起きたかは reject 値から読み取れない。
+- `testSignalingUrlCandidate` の `ws.onerror` は `ws.onclose = null` を設定して即 reject する。到達できないポートへの接続では `onerror` の直後に `onclose` (code 1006) が発火するため、`onclose` を外す現行処理では close code / reason が取得できない。
 - さらに `catch` がバインディング無しで `AggregateError` ごと捨てるため、候補ごとの理由は reject 値から完全に失われる。
 
 実測 (2026-09-30、dist/sora.js = 2026.2.0-canary.0、Chromium、到達できないポート 2 つを候補に指定)。
@@ -123,7 +124,7 @@ pre-offer の `ws.onmessage` 例外。実 Sora は常に正しい JSON を返す
 
 ### E2E テストとしての再現 (2026-09-30 時点の develop で失敗することを確認済み)
 
-複数候補の全滅は Sora サーバーもモックも不要で再現できる。`e2e-tests/` に fixture とテストを追加する (名前は例)。
+複数候補の全滅は Sora サーバーもモックも不要で再現できる。`e2e-tests/` に fixture とテストを追加する (名前は例)。ページを配信するために `e2e-tests/connect_error_candidates/index.html` を追加し、`e2e-tests/vite.config.ts` の `build.rolldownOptions.input` に `connect_error_candidates` を追加する。
 
 fixture (`e2e-tests/connect_error_candidates/main.ts`) の要点:
 
@@ -212,6 +213,12 @@ const reserveClosedPort = async (): Promise<number> => {
 test("複数 URL 候補の全滅時に connect() の reject から候補ごとの失敗理由を取得できる", async ({
   browser,
 }) => {
+  // 公開済みパッケージには複数候補の失敗理由を保持する修正が含まれていないためスキップする
+  test.skip(
+    process.env.NPM_PKG_E2E_TEST === "true",
+    "公開済みバージョンには複数 URL 候補の失敗理由を保持する修正が含まれていないため",
+  );
+
   const ports = [await reserveClosedPort(), await reserveClosedPort()];
   const query = ports
     .map((port) => `signalingUrl=${encodeURIComponent(`ws://127.0.0.1:${port}/signaling`)}`)
@@ -221,7 +228,7 @@ test("複数 URL 候補の全滅時に connect() の reject から候補ごと�
   await page.click("#connect");
   await page.waitForSelector("#rejection:not(:empty)", { timeout: 10000 });
   const rejection = JSON.parse((await page.getAttribute("#rejection", "data-rejection")) ?? "{}");
-  console.log(`reject=${JSON.stringify(rejection)}`);
+  console.log(`接続失敗: ${JSON.stringify(rejection)}`);
 
   expect(rejection["name"]).toBe("ConnectError");
   // 候補ごとの close code を cause から取得できること
@@ -249,10 +256,10 @@ reject={"constructorName":"_","isError":true,"message":"Signaling failed. All si
 ## 設計方針
 
 - `src/utils.ts` の `ConnectError` に `Error` の `cause` を持たせる (`Error` の options 経由)。既存の 3 引数呼び出しの挙動 (`name` / `code` / `reason`) は変えない。
-- `testSignalingUrlCandidate` の reject 値を、失敗種別 (timeout / close / error) が分かるエラーに変える。close の場合は `CloseEvent` の code / reason を保持し、ログにしか残らない状態を解消する。
+- `testSignalingUrlCandidate` の reject 値を、失敗種別 (timeout / close / error / already resolved) が分かるエラーに変える。close の場合は `CloseEvent` の code / reason を保持し、ログにしか残らない状態を解消する。`ws.onerror` では即 reject せず、`onerror` が先行したことを記録したうえで `onclose` の `CloseEvent` の code / reason を取得して reject する。`onclose` が発火しない場合は `signalingCandidateTimeout` のタイムアウトで reject する。
 - `getSignalingWebSocket` の `catch` はバインディングを取り、元のエラー (`AggregateError` を含む) を `cause` に保持する。候補が複数ある場合は単一の `code` / `reason` に畳めないため、候補ごとの理由を `cause` から取得できることを要件とする。
 - `sendAnswer` の `catch` はバインディングを取り、元の例外を `cause` に保持する (`reason: "WS_SEND_FAILED"` は維持)。
-- `signaling` の pre-offer ラップは `(error as Error).message` を前提にせず、`Error` 以外の値でも内容が残るようにする (`cause` に元の値を保持する。`message` の文言は既存の `"Signaling failed. ws.onmessage threw: ..."` を維持してよい)。
+- `signaling` の pre-offer ラップは `(error as Error).message` を前提にせず、`Error` 以外の値でも内容が残るようにする。`cause` に元の値を保持し、`message` は既存のプレフィックス `"Signaling failed. ws.onmessage threw: "` を維持したうえで、`Error` なら `error.message`、`Error` 以外なら `String(error)` を続ける。
 - 0074 (WebSocket シグナリングログの形式統一) と 0081 (接続確立前の失敗を伝える契約の明文化と `ConnectError` の export 可否) の結論は本 issue に持ち込まない。本 issue は「捨てられている原因情報を reject 値から取得できるようにする」ことに限定する。
 
 ## 完了条件
@@ -262,7 +269,8 @@ reject={"constructorName":"_","isError":true,"message":"Signaling failed. All si
 - pre-offer の `ws.onmessage` 例外で、reject 値の `cause` に元の値が入っている (`Error` 以外が throw された場合も値が残る)
 - 単一 URL 経路の `ConnectError.code` / `ConnectError.reason` と、既存の `reason` の値 (`WS_SEND_FAILED` / `SIGNALING_ONMESSAGE_EXCEPTION`) が変わっていない
 - `ConnectError` の constructor に `cause` を渡せることと、`AggregateError` から reject 値を組み立てる処理の単体テストが追加されている
-- 再現手順に記載した E2E テストが `e2e-tests/` に追加され、通ること
+- `sendAnswer` の `ws.send` 例外と `signaling` の pre-offer 例外の分岐を切り出した処理の単体テストが追加されている
+- 再現手順に記載した E2E テストが `e2e-tests/` に追加され、通ること (`NPM_PKG_E2E_TEST` では公開済みパッケージに修正が含まれないためスキップする)
 - `vp test run` / `vp check` / `vp exec tsc --noEmit` が通る
 - `CHANGES.md` の `## develop` に `[FIX]` が追記されている
 
