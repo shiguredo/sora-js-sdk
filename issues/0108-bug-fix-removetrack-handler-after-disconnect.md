@@ -3,7 +3,7 @@
 - Created: 2026-10-06
 - Completed: {YYYY-MM-DD}
 - Branch: feature/fix-removetrack-handler-after-disconnect
-- Polished: 2026-10-12
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -46,4 +46,4 @@ Medium。`ontrack` で付けた `stream.onremovetrack` は、`disconnect()` / `s
 
 ### テスト方針
 
-単体テストは追加しない。jsdom 環境には `RTCPeerConnection` がなく、モック・スタブは禁止のため、`removetrack` の発火を再現できない。完了条件は、切断系メソッドがすべて `initializeConnection` を通ることと、ハンドラのガードを含む制御フローがソース上で辿れることをもって確認する (`issues/0094-bug-fix-abort-inflight-connect.md` と同じ扱い)。本 issue 専用の E2E も追加せず、既存 E2E の接続中 `removetrack` が維持されることを回帰確認の範囲とする (`issues/closed/0009-bug-fix-onicecandidate-not-cleared-after-disconnect.md` と同じ方針)。
+単体テストは追加しない。jsdom 環境には `RTCPeerConnection` がなく、モック・スタブは禁止のため、`removetrack` の発火を再現できない。完了条件は、切断系メソッドがすべて `initializeConnection` を通ることと、ハンドラのガードを含む制御フローがソース上で辿れることをもって確認する (`issues/0094-bug-fix-abort-inflight-connect.md` と同じ扱い)。本 issue 専用の E2E も追加せず、既存 E2E が通ることを回帰確認の範囲とする (`issues/closed/0009-bug-fix-onicecandidate-not-cleared-after-disconnect.md` と同じ方針)。
