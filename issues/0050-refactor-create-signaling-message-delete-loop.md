@@ -2,7 +2,7 @@
 
 - Priority: Low
 - Created: 2026-06-12
-- Polished: 2026-10-16
+- Polished: 2026-12-17
 - Model: Opus 4.7
 - Branch: feature/refactor-create-signaling-message-delete-loop
 
