@@ -4,7 +4,7 @@
 - Created: 2026-09-10
 - Completed: {YYYY-MM-DD}
 - Branch: feature/refactor-organize-soracloseevent-types
-- Polished: 2026-10-17
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -67,7 +67,7 @@ export interface SoraCloseEventParams {
 
 ### イベント生成 (`src/base.ts` の `soraCloseEvent`)
 
-`title` 引数を `string` から `SoraCloseEventTitle` に変更し、内部クラス `SoraCloseEvent` の `title` / `params` も上記の型に合わせる。
+`title` 引数を `string` から `SoraCloseEventTitle` に変更し、内部クラス `SoraCloseEvent` の `title` / `params` も上記の型に合わせる。あわせて `abend()` と `shutdown()` の `params` 引数を `Record<string, unknown>` から `SoraCloseEventInitDict` に変更し、`abend("DATA-CHANNEL-ONERROR", { params: { label: channel.label } })` などの呼び出しを `SoraCloseEventInitDict` / `SoraCloseEventParams` で型チェックできるようにする。`abend()` / `shutdown()` の JSDoc の `@param params` も `SoraCloseEventInitDict` に合わせて更新する。
 
 ### シグナリング reason の分離 (`src/base.ts` の `disconnectWebSocket`)
 
@@ -87,6 +87,7 @@ export interface SoraCloseEventParams {
 - [ ] `SoraCloseEvent.title` を `SoraCloseEventTitle`、`SoraCloseEvent.params` と `SoraCloseEventInitDict.params` を `SoraCloseEventParams` にする
 - [ ] `src/sora.ts` から新規型を export する
 - [ ] `src/base.ts` の `soraCloseEvent()` の `title` 引数、および内部クラス `SoraCloseEvent` の `title` / `params` を `SoraCloseEventTitle` / `SoraCloseEventParams` にする
+- [ ] `src/base.ts` の `abend()` と `shutdown()` の `params` 引数を `Record<string, unknown>` から `SoraCloseEventInitDict` に変更し、`@param params` の JSDoc も合わせて更新する
 - [ ] `src/base.ts` の `disconnectWebSocket()` の引数を `reason` に改名し、`"NO-ERROR"` をイベント title の union から分離する (`disconnectWebSocket` の JSDoc の `@param` も改名する)
 - [ ] `disconnect()` の `code: 4999` 経路の `title` を `"INTERNAL-ERROR"` にし、原因を `event.reason` に残す
 - [ ] `src/base.ts` の `disconnect()` 内にある「ここでの統一は本 issue のスコープ外」の趣旨のコメントを、`title` を `"INTERNAL-ERROR"` に統一する新しい実装に合わせて書き換えるか削除する
@@ -105,9 +106,9 @@ export interface SoraCloseEventParams {
 ### 変更履歴
 
 - [ ] `CHANGES.md` の `## develop` に `[CHANGE]` として、`disconnect()` の DataChannel 切断エラー (code 4999) 時の `SoraCloseEvent.title` を `"INTERNAL-ERROR"` に変更し原因を `reason` に残す旨を追記する
-- [ ] 型追加、内部引数名の変更、利用者向け SKILL.md の更新は `## develop` の `### misc` の `[UPDATE]` として、E2E での title 検証の追加は `### misc` の `[ADD]` として追記する
+- [ ] 型追加、内部引数名の変更は `## develop` の `### misc` の `[UPDATE]` として、E2E での title 検証の追加は `### misc` の `[ADD]` として追記する
 
 ## 関連 issue
 
 - **0031 (closed)**: `disconnect()` が DataChannel 切断エラー時の abend event を normal で上書きするのを修正した。その際、`result.reason` を `title` に渡す現状の実装と、統一はスコープ外とするコメントが入った
-- **0022 (closed)**: `DisconnectWaitTimeoutError` などの `message` を `SoraCloseEvent.reason` に詰める前提を整えた
+- **0022 (closed)**: `DisconnectWaitTimeoutError` などの `name` 設定に回帰テストと `CHANGES.md` の記載を追加した。`message` が `SoraCloseEvent.reason` に詰められる文字列の元であることの担保も含む
