@@ -5,7 +5,8 @@
 - Completed: {YYYY-MM-DD}
 - Model: Opus 4.7
 - Branch: feature/update-typedoc-readme
-- Polished: 2026-10-16
+- Deps-Open: 0089
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -17,7 +18,7 @@ Low。本 issue は API ドキュメントの表紙 (`TYPEDOC.md`) のみの変�
 
 ## 現状
 
-- `/Users/voluntas/shiguredo/sora-js-sdk/TYPEDOC.md` は全 34 行。内訳は SDK 紹介 1 文 + OSS 注意書き (英 / 日) + Apache 2.0 ライセンス全文
+- `TYPEDOC.md` は全 34 行。内訳は SDK 紹介 1 文 + OSS 注意書き (英 / 日) + Apache 2.0 ライセンス全文
 - `typedoc.json` の `readme` で `./TYPEDOC.md` を参照し、`apidoc/index.html` のトップに展開される
 - 一方で `src/sora.ts` には 4 つの role (`sendrecv` / `sendonly` / `recvonly` / `messaging`) それぞれに `@example` 付きの JSDoc が既に書かれており、表紙に転載できる素材は揃っている
 - README.md (リポジトリトップ) は別に存在し、こちらは npm パッケージ閲覧者向けの導入として機能している (約 6000 字)。`TYPEDOC.md` と役割が分かれている
@@ -40,19 +41,19 @@ Low。本 issue は API ドキュメントの表紙 (`TYPEDOC.md`) のみの変�
 - `TYPEDOC.md` が刷新され、`vp run doc` で生成した `apidoc/index.html` のトップに「表紙」として機能する内容 (SDK 概要・最小サンプル・role 使い分け・リンク) が表示される (`vp run doc` が実行可能な環境は open の 0089 の解消後)
 - ライセンス文・OSS 注意書きはセクション位置を最下部に変えるが、削除はしない
 - `typedoc.json` は無編集
-- 0063 (closed) で導入された GitHub Pages 配信 `https://shiguredo.github.io/sora-js-sdk/` のトップに表紙として表示されることを確認できる (再デプロイは `.github/workflows/deploy-apidoc.yml` の `workflow_dispatch` 手動実行、または次回 master へのマージ時の自動発火で行う。いずれも `vp run doc` を実行するため、open の 0089 の解消後に確認する)
+- 0063 (closed) で導入された GitHub Pages 配信 `https://shiguredo.github.io/sora-js-sdk/` のトップに表紙として表示されることを確認できる (再デプロイは `.github/workflows/deploy-apidoc.yml` の `workflow_dispatch` 手動実行、または次回 master へのマージ時の自動発火で行う。0063 の workflow は master に未反映の間は `workflow_dispatch` を実行できないため、その場合は次回 master へのマージ時の自動発火を待つ。いずれも `vp run doc` を実行するため、open の 0089 の解消後に確認する)
 
 ## 解決方法
 
 ### ファイル変更
 
-- `/Users/voluntas/shiguredo/sora-js-sdk/TYPEDOC.md` を書き換える
+- `TYPEDOC.md` を書き換える
 - セクション順序の参考: (1) タイトル + 概要 → (2) 最小サンプル → (3) 4 つの role の使い分け → (4) 関連ドキュメントリンク → (5) OSS 注意書き → (6) ライセンス
 
 ### 検証
 
 - open の 0089 で `vp run doc` を実行可能にした後に、`vp install --frozen-lockfile && vp run doc` を実行し、`apidoc/index.html` を開いて表紙の表示を目視確認する (現 develop は 0089 に記載の typedoc / TypeScript 7 非互換のため `vp run doc` が起動時にクラッシュする)
-- 実装後の再デプロイ後に `https://shiguredo.github.io/sora-js-sdk/` で確認する (再デプロイは `deploy-apidoc.yml` の `workflow_dispatch` 手動実行、または次回 master へのマージ時の自動発火。いずれも `vp run doc` を実行するため 0089 の解消後に実施する)
+- 実装後の再デプロイ後に `https://shiguredo.github.io/sora-js-sdk/` で確認する (再デプロイは `deploy-apidoc.yml` の `workflow_dispatch` 手動実行、または次回 master へのマージ時の自動発火。0063 の workflow は master 未反映の間は `workflow_dispatch` を実行できないため、その場合は次回 master へのマージ時の自動発火を待つ。いずれも `vp run doc` を実行するため 0089 の解消後に実施する)
 
 ### 変更履歴
 
