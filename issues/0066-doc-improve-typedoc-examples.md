@@ -5,7 +5,8 @@
 - Completed: {YYYY-MM-DD}
 - Model: Opus 4.7
 - Branch: feature/update-typedoc-examples
-- Polished: 2026-10-17
+- Polished: 2026-12-17
+- Deps-Open: 0089
 
 ## 目的
 
@@ -13,7 +14,7 @@
 
 ## 優先度根拠
 
-Medium。0063 (typedoc 生成物の GitHub Pages デプロイ) は 2026-09-15 に closed 済みで、API ドキュメントは `https://shiguredo.github.io/sora-js-sdk/` で配信されている (0063 の検証結果でトップページ他が 200 を返すことを確認済み)。`@example` は typedoc 出力でメソッドカードに直接表示されるため、利用者の初手の理解度に直結する。なお、利用者の主導線は README.md の「API 一覧」が指す内部ドキュメントサイト (`https://sora-js-sdk.shiguredo.jp/api.html`) であり、GitHub Pages への一本化は 0063 のスコープ外 (内部ドキュメント側のリンク書き換え) の完了後になる。一方で SDK 本体の挙動には影響せず緊急性は無いため High ではなく Medium。0063 マージ待ちは解消済みであり、いつでも着手できる。
+Medium。0063 (typedoc 生成物の GitHub Pages デプロイ) は 2026-09-15 に closed 済みで、API ドキュメントは `https://shiguredo.github.io/sora-js-sdk/` で配信されている (0063 の検証結果でトップページ他が 200 を返すことを確認済み)。`@example` は typedoc 出力でメソッドカードに直接表示されるため、利用者の初手の理解度に直結する。なお、利用者の主導線は README.md の「API 一覧」が指す内部ドキュメントサイト (`https://sora-js-sdk.shiguredo.jp/api.html`) であり、GitHub Pages への一本化は 0063 のスコープ外 (内部ドキュメント側のリンク書き換え) の完了後になる。一方で SDK 本体の挙動には影響せず緊急性は無いため High ではなく Medium。0063 マージ待ちは解消済みであり、実装自体は 0089 の解消を待たずに着手できる。ただし完了条件にある `vp run doc` での確認は open の 0089 の解消後に実施する。
 
 ## 現状
 
@@ -24,7 +25,7 @@ Medium。0063 (typedoc 生成物の GitHub Pages デプロイ) は 2026-09-15 �
 
 ### 既存 `@example` の状況
 
-`rg -n "@example" src/` で確認した合計 17 箇所の `@example` がある。
+`rg -n "@example" src/` で確認した合計 18 箇所の `@example` がある。
 
 - `src/sora.ts` の `SoraConnection.sendrecv` / `sendonly` / `recvonly` / `messaging` と `Sora.connection` (5 箇所)。いずれも 1 〜 2 行
 - `src/publisher.ts` の `ConnectionPublisher.connect`。`getUserMedia` → `connect` の 3 行
@@ -32,15 +33,17 @@ Medium。0063 (typedoc 生成物の GitHub Pages デプロイ) は 2026-09-15 �
 - `src/messaging.ts` の `ConnectionMessaging.connect`。2 行
 - `src/base.ts` の `ConnectionBase.on` / `stopAudioTrack` (@deprecated) / `removeAudioTrack` / `stopVideoTrack` (@deprecated) / `removeVideoTrack` / `replaceAudioTrack` / `replaceVideoTrack` / `disconnect`
 - `src/base.ts` の `ConnectionBase.rpc`。1 行
+- `src/base.ts` の `ConnectionBase.sendMessageToReceivers`。0125 で追加された 1 例
 
 ### 言語指定の混在
 
-- ` ```typescript ` 指定: `src/sora.ts` (5 箇所)、`src/publisher.ts`、`src/subscriber.ts`、`src/messaging.ts`、`src/base.ts` の `rpc` (計 9 箇所)
+- ` ```typescript ` 指定: `src/sora.ts` (5 箇所)、`src/publisher.ts`、`src/subscriber.ts`、`src/messaging.ts`、`src/base.ts` の `rpc` と `sendMessageToReceivers` (計 10 箇所)
 - 無印 ` ``` `: `src/base.ts` の `on` / `stopAudioTrack` / `removeAudioTrack` / `stopVideoTrack` / `removeVideoTrack` / `replaceAudioTrack` / `replaceVideoTrack` / `disconnect` (8 箇所)
 
 ### `@example` が無い、または不足している公開メソッド
 
 - `src/base.ts` の `ConnectionBase.sendMessage` は `@public` JSDoc も `@example` も無いが、`public` メソッドとして typedoc に出力される。利用者が DataChannel メッセージング (`Sora.connection(...).messaging(...)`) を扱う際の中核 API でありながら、ドキュメント側に呼び出し例が無い
+- `src/base.ts` の `ConnectionBase.sendMessageToReceivers` の既存 `@example` は `const messaging = connection.messaging("sora", metadata, { ... })` から始まり、`connection` や `metadata` が例の中で定義されていない。`Sora.connection(...)` から始まる共通シーケンスに揃っていない
 - `src/base.ts` の `ConnectionBase.on` の `@example` は `track` イベント 1 例だけ。`Callbacks` (`src/types.ts`) で定義されている 13 種の kind (`disconnect` / `push` / `track` / `removetrack` / `notify` / `switched` / `connected` / `log` / `timeout` / `timeline` / `signaling` / `message` / `datachannel`) のうち、複数の典型 kind に触れる例が欲しい
 - `src/base.ts` の `ConnectionBase.disconnect` と `ConnectionBase.rpc` の `@example` は 1 行のみで、エラー時の挙動や前段の準備 (`connect()` 済みであること、`open` 状態の DataChannel が必要であること等) が読み取れない
 
@@ -56,14 +59,15 @@ Medium。0063 (typedoc 生成物の GitHub Pages デプロイ) は 2026-09-15 �
 - メソッドカードに直接出る都合上、長すぎるとノイズになる。 1 つの `@example` ブロックあたり 5 〜 15 行を目安にする (`on()` / `rpc` は複数ブロックを並べるためメソッド全体では 15 行を超えるが、ブロック単位でこの目安に揃える)
 - `await` / `async` を省略しない。`async` 関数内での実行を前提にすることを明示するため、`async function main() { ... }` 形式は避け、`await` を直接書くトップレベル風スニペットに統一する (利用者が試すときの摩擦を下げる)
 - シグナリング URL は全て `wss://sora.example.com/signaling` に統一する (example.com はドキュメント用途に予約された実在しないドメイン)。既存の `ws://192.0.2.100:5000/signaling` (5 箇所) はこの形式へ置き換える。`192.0.2.x` (TEST-NET-1) は残さない
+- `src/base.ts` の `sendMessageToReceivers` に既にある `@example` も、`Sora.connection(...)` から始まるこのシーケンスに揃える (宣言する `dataChannels` と DataChannel の open 待ちのコメントは残す)
 
 ### `on()` の `@example` 拡張
 
-`on()` のメソッドカード本体には現状の 1 例 (`track`) を踏襲した形を残しつつ、`Callbacks` の代表的な kind を網羅する例を追加する。追加するのは `disconnect` / `notify` / `signaling` / `message` / `datachannel` の 5 kind で、典型ユースケースを 1 ブロックずつ並べる構成にする。複数の `@example` ブロックを並列に書ける typedoc 仕様を活用する。
+`on()` のメソッドカード本体には現状の 1 例 (`track`) を踏襲した形を残しつつ、`Callbacks` の代表的な kind を網羅する例を追加する。追加するのは `disconnect` / `notify` / `signaling` / `message` / `datachannel` の 5 kind で、典型ユースケースを 1 ブロックずつ並べる構成にする。複数の `@example` ブロックを並列に書ける typedoc 仕様を活用する。`message` / `datachannel` は `connection.messaging(...)` の `dataChannels` に `#` で始まるラベルを宣言した例にし、`disconnect` / `notify` / `signaling` は `sendrecv` の例にする。`notify` は他接続のイベントでも発火するため、自身の `connectionId` で判別することをコメントで示す。
 
 ### `sendMessage` の `@example` 追加
 
-`sendMessage` は `connection.messaging("sora")` → `await messaging.connect()` → `messaging.sendMessage("#label", new Uint8Array([...]))` の流れが分かる例にする。`label` の規約 (`#` プレフィックス) と `message` が `Uint8Array` であることを例の中で示す。
+`sendMessage` は `connection.messaging(...)` の `options.dataChannels` に `#` で始まるラベルを宣言し、`await messaging.connect()` の後に DataChannel が open してから呼ぶ流れを例にする。`sendMessage` は `soraDataChannels[label]` を参照するため、ラベルを宣言しない例では DataChannel が存在せず例外になる。ラベルは `#` で始まる `#example` などとし、`message` が `Uint8Array` であることを示す。`header` に `receiver_connection_id_list` を宣言したラベルでは `sendMessage` が例外になるため、宣言しないラベルを使う例にする。
 
 ### `disconnect` の `@example` 拡張
 
@@ -82,9 +86,9 @@ Medium。0063 (typedoc 生成物の GitHub Pages デプロイ) は 2026-09-15 �
 
 ## 完了条件
 
-- 対象 5 ファイル (`src/sora.ts` / `src/publisher.ts` / `src/subscriber.ts` / `src/messaging.ts` / `src/base.ts`) の `@example` が「設計方針」の粒度に揃っている (`@deprecated` の `stopAudioTrack` / `stopVideoTrack` だけは「スコープ」どおり置き換えガイドとして最小限のまま)
+- 対象 5 ファイル (`src/sora.ts` / `src/publisher.ts` / `src/subscriber.ts` / `src/messaging.ts` / `src/base.ts`) の `@example` が「設計方針」の粒度に揃っている (`sendMessageToReceivers` の既存例も `Sora.connection(...)` から始まる形に揃える。`@deprecated` の `stopAudioTrack` / `stopVideoTrack` だけは「スコープ」どおり置き換えガイドとして最小限のまま)
 - 全 `@example` のコードフェンスが ` ```typescript ` に統一されている
-- `sendMessage` に `@example` が追加されている
+- `sendMessage` に `@example` が追加され、`dataChannels` に `#` で始まるラベルを宣言して接続し、DataChannel が open してから `sendMessage("#example", ...)` を呼ぶ流れと、`message` が `Uint8Array` であることが読み取れる
 - `on()` の `@example` が `Callbacks` の代表 kind (`disconnect` / `notify` / `signaling` / `message` / `datachannel`) を網羅する形で拡張されている
 - `disconnect` / `rpc` の `@example` がシーケンスとエラー前提を読み取れる形に拡張されている
 - `@example` 追加に伴い `tsc --noEmit` / `vp lint --type-aware` が通る
@@ -95,7 +99,7 @@ Medium。0063 (typedoc 生成物の GitHub Pages デプロイ) は 2026-09-15 �
 
 ### ファイル変更
 
-- `src/base.ts` の `@example` ブロックを言語指定 `typescript` に揃え、`on` / `disconnect` / `sendMessage` / `rpc` の例を「設計方針」に沿って拡張する。あわせて `removeAudioTrack` / `removeVideoTrack` / `replaceAudioTrack` / `replaceVideoTrack` の例も「スニペットの粒度」どおり `Sora.connection(...)` から始まるシーケンスに揃える (`@deprecated` の `stopAudioTrack` / `stopVideoTrack` は置き換えガイドとして最小限のまま)
+- `src/base.ts` の `@example` ブロックを言語指定 `typescript` に揃え、`on` / `disconnect` / `sendMessage` / `rpc` の例を「設計方針」に沿って拡張する。`sendMessage` の例は `connection.messaging(...)` の `dataChannels` に `#` で始まるラベルを宣言して接続し、DataChannel が open してから `sendMessage("#example", ...)` を呼ぶ形にする。`sendMessageToReceivers` の既存例も `Sora.connection(...)` から始まる共通シーケンスに揃える。あわせて `removeAudioTrack` / `removeVideoTrack` / `replaceAudioTrack` / `replaceVideoTrack` の例も「スニペットの粒度」どおり `Sora.connection(...)` から始まるシーケンスに揃える (`@deprecated` の `stopAudioTrack` / `stopVideoTrack` は置き換えガイドとして最小限のまま)
 - `src/sora.ts` / `src/publisher.ts` / `src/subscriber.ts` / `src/messaging.ts` の `@example` を「Sora.connection → role 選択 → on() でコールバック設定 → connect()」シーケンスに揃え、シグナリング URL を `wss://sora.example.com/signaling` に統一する (既存の `ws://192.0.2.100:5000/signaling` を置き換える)
 
 ### 検証
