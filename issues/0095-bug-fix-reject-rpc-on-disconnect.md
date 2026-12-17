@@ -3,7 +3,7 @@
 - Created: 2026-10-06
 - Completed: {YYYY-MM-DD}
 - Branch: feature/fix-reject-rpc-on-disconnect
-- Polished: 2026-10-12
+- Polished: 2026-12-17
 
 ## 目的
 
