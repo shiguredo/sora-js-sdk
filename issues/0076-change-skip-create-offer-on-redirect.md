@@ -3,7 +3,7 @@
 - Created: 2026-09-10
 - Completed: {YYYY-MM-DD}
 - Branch: feature/update-skip-create-offer-on-redirect
-- Polished: 2026-10-16
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -17,7 +17,7 @@
 - `src/base.ts` の `createOffer()` は `iceServers: []` の一時 `RTCPeerConnection` を生成して `pc.createOffer()` を呼び、`pc.close()` したうえで `create-offer` timeline ログを記録する
 - `src/base.ts` の `signaling` 内 `ws.onmessage` の `type: redirect` 分岐は `signalingOnMessageTypeRedirect(message)` を呼ぶ
 - `src/base.ts` の `signalingOnMessageTypeRedirect(message)` は `message.location` に対して `getSignalingWebSocket` で新しい WebSocket を取得し、`this.signaling(ws, true)` を呼ぶ。このため `signaling` 先頭の `createOffer()` が再度実行される
-- 結果として、リダイレクトを挟む接続の流れは `ws open` -> `create-offer` -> `type: connect` 送信 -> `redirect` -> `ws close` -> `ws open` -> `create-offer` -> `type: connect` 送信 ... となる。`signaling` を呼ぶたびに先頭の `createOffer()` が実行されるため、1 回の接続で `create-offer` が 2 回以上記録される
+- 結果として、リダイレクトを挟む接続の流れは WebSocket の open -> `create-offer` -> `type: connect` 送信 -> `redirect` 受信 -> 旧 WebSocket の close -> 新しい WebSocket の open -> `create-offer` -> `type: connect` 送信 ... となる。`signaling` を呼ぶたびに先頭の `createOffer()` が実行されるため、1 回の接続で `create-offer` が 2 回以上記録される
 - `redirect` フラグは `src/utils.ts` の `createSignalingMessage` の引数を経由して `type: connect` メッセージの `redirect: true` に使われている。この挙動は維持する必要がある
 
 ## 設計方針
@@ -41,7 +41,7 @@
 
 ## テスト方針
 
-- `type: redirect` は複数ノードの Sora クラスタが必要で、単一 Sora に対する現行の E2E テストでは再現できない。またモック / スタブ禁止の規約があるため、WebSocket を差し替えた単体テストも追加しない
+- `type: redirect` は複数ノードの Sora クラスタが必要で、テストサーバーがクラスタ構成でも redirect の発生をテストで制御できないため、現行の E2E テストでは redirect を確実に再現できない。またモック / スタブ禁止の規約があるため、WebSocket を差し替えた単体テストも追加しない
 - 主担保はコードレビューとする
   - `signaling` に offer が渡された場合に `createOffer()` が呼ばれないこと
   - `ws.onmessage` の redirect 分岐が `signaling` の offer を `signalingOnMessageTypeRedirect` に渡していること
