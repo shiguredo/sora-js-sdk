@@ -2,7 +2,7 @@
 
 - Priority: Low
 - Created: 2026-06-12
-- Polished: 2026-10-16
+- Polished: 2026-12-17
 - Model: Opus 4.7
 - Branch: feature/refactor-augment-undefined-test-comments
 
@@ -83,7 +83,7 @@ video 側も同様の趣旨で書く。
 
 - `tests/utils.test.ts` の `createSignalingMessage audio: undefined` / `createSignalingMessage video: undefined` の 2 テストに、`audioBitRate: undefined` 等と同等の粒度の意図コメントを追加する
 - 既存テストの assertion・期待値は一切変えない (挙動を変えないコメント追加のみ)
-- ローカルで `pnpm test` / `pnpm typecheck` / `pnpm lint` が pass し、`pnpm fmt` で差分が出ないこと
+- ローカルで `vp test run` / `vp check` / `vp exec tsc --noEmit` が pass し、`vp fmt` で差分が出ないこと
 - `CHANGES.md` `## develop` の `### misc` に `[UPDATE]` エントリを 1 件追記する (機能影響なし、テストコメント追加のみ)
 
 ## スコープ外
