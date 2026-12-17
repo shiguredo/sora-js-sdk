@@ -3,7 +3,7 @@
 - Created: 2026-10-06
 - Completed: {YYYY-MM-DD}
 - Branch: feature/fix-abort-inflight-connect
-- Polished: 2026-10-12
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -11,7 +11,7 @@
 
 ## 優先度根拠
 
-High。単一のシグナリング URL では WebSocket の open が `connectionTimeout` より遅くても時間切れせず、`connect()` がいつまでも決着しない (`connectionTimeout` は接続冒頭の `disconnect()` が消す。現状参照)。接続中に `disconnect()` すると `connect()` が戻らなくなる。どちらも利用者が回避できない。
+High。単一のシグナリング URL では WebSocket の open が `connectionTimeout` より遅くても時間切れせず、`connect()` がいつまでも決着しない (接続タイムアウトのタイマーは接続冒頭の `disconnect()` 内の `initializeConnection()` が消す。現状参照)。接続中に `disconnect()` すると `connect()` が戻らなくなる。どちらも利用者が回避できない。
 
 `issues/closed/0011-bug-fix-monitor-signaling-ws-event-interval-orphan.md` は、`initializeConnection` の `clearConnectionTimeout` が interval も消すという前提でコード変更なしに closed になっている。現行の `clearConnectionTimeout` が消すのは接続タイムアウトの ID だけで、`monitorSignalingWebSocketEvent` の interval は残る。0011 がスコープ外とした race 構造そのものが本 issue の対象である。`issues/pending/0030-refactor-abend-shutdown-idempotency.md` は切断 4 系統の callback 冪等化であり、`connect()` の中断は扱わない。
 
@@ -21,7 +21,7 @@ High。単一のシグナリング URL では WebSocket の open が `connection
 
 `setConnectionTimeout` は `this.pc` が無い、または `connectionState` が定義済みで `"connected"` でないときに `signalingTerminate()` して reject する。`this.ws` への代入は `ConnectionBase.signaling` が type connect を送った後である。それより前の単一 URL の `getSignalingWebSocket` は `onopen` / `onclose` だけで、候補タイムアウトは無い。ただしこのタイマーは既定設定では発火しない。`Promise.race` の配列は同期で評価されるため、`setConnectionTimeout` と `monitorSignalingWebSocketEvent` は、`multiStream` 冒頭の `await this.disconnect()` が完了する前に登録される。初回接続では `disconnectWebSocket` が `this.ws === null` で即 resolve し、続くマイクロタスクで `initializeConnection` の `clearConnectionTimeout` が、登録したばかりの接続タイムアウト ID を消す。旧 ws が残る再接続でも、既定の `disconnectWaitTimeout` (3000ms) が既定の `connectionTimeout` (60000ms) より短いため、タイマーは発火しない。
 
-したがって既定設定では、単一 URL の open が遅い / 返らないあいだ `connect()` はどの race メンバも settle せず、いつまでも決着しない。open が後に実現して offer まで進めば接続自体は成功するため、この宙吊りから「reject 後にサーバセッションが残る」経路は生じない。旧 ws が残る再接続で `disconnectWaitTimeout` を `connectionTimeout` より長く設定した場合はタイマーが発火しうる。この場合 `signalingTerminate` は `this.ws === null` のため `getSignalingWebSocket` が作ったローカルの WebSocket を閉じず、その後 open すると `multiStream` は offer から `RTCPeerConnection` 生成まで進む。`connect()` はすでに reject 済みなので、切断と ICE `failed` の監視が付かない。
+したがって既定設定では、単一 URL の open が遅い / 返らないあいだ `connect()` はどの race メンバも settle せず、いつまでも決着しない。open が後に実現して offer まで進めば接続自体は成功するため、この宙吊りから「reject 後にサーバセッションが残る」経路は生じない。旧 ws が残る再接続で `disconnectWaitTimeout` を `connectionTimeout` より長く設定した場合は、`disconnect()` が旧 ws の close を待っている間に接続タイムアウトのタイマーが発火する。このとき `signalingTerminate` は旧 ws を閉じて `this.ws = null` にする。待機が解けた `multiStream` は `getSignalingWebSocket` で新しい WebSocket を作り、`connect()` がすでに reject 済みでも open 後に offer から `RTCPeerConnection` 生成まで進む。新しい WebSocket は世代の無効化後に作られるため閉じられない。`connect()` はすでに reject 済みなので、切断と ICE `failed` の監視が付かない。
 
 接続済みのまま `connect()` を呼び直した場合は、監視 interval の最初の tick が `disconnectWebSocket` が付けた旧 ws の `onclose` を差し替える。旧 ws の close が 100ms より遅ければ、その close が `connect()` を reject し、`disconnectWebSocket` の Promise は 3 秒後にようやく決着して `callbacks.disconnect` を発火する。reject 後に新しい接続処理は続行し、`RTCPeerConnection` が作られる。接続が成立しても切断時の監視 (`monitorWebSocketEvent` / `monitorPeerConnectionState`) は付かない。
 
@@ -43,7 +43,7 @@ High。単一のシグナリング URL では WebSocket の open が `connection
 
 現状の根本原因は、`multiStream` 冒頭の `await this.disconnect()` が完了する前に race がタイマーを登録し、その `disconnect()` 末尾の `initializeConnection` が `clearConnectionTimeout` で登録直後のタイマーを消すことにある。この接続冒頭の切断は前の状態の後始末であり、新しい接続試行の世代を無効化したり、新しい試行が登録した接続タイムアウトと監視 interval を消したりしてはならない。`disconnect()` の世代無効化は利用者による中断に限り、タイマー ID と監視 interval ID のクリアは接続試行の世代に紐付ける。
 
-`signaling` と `onIceCandidate` と `waitChangeConnectionStateConnected` は、世代が無効になったら reject する。`connect()` はタイムアウトと `disconnect()` のどちらでも必ず settle する。
+`signaling` と `onIceCandidate` と `waitChangeConnectionStateConnected` は、世代が無効になったら reject する。`connect()` はタイムアウトと `disconnect()` のどちらでも必ず settle する。世代が無効になったあとの `await` 継続で例外を処理するときは、その世代のローカルな WebSocket だけを閉じ、共有フィールドの `this.ws` / `this.pc` と `initializeConnection()` を触らない。`multiStream` の既存の catch は `this.signalingTerminate()` を呼ぶため、有効な世代のときだけ呼び、無効な世代の catch が新しい世代の接続を破棄しないようにする。
 
 `monitorSignalingWebSocketEvent` の interval は、`this.ws` が無い状態で接続試行が終わったら必ず止める。後から発火した古い interval は、新しい世代の `onclose` とタイマー ID を触らない。`multiStream` の `finally` は、自分の世代のタイマーだけを消す。
 
@@ -60,6 +60,7 @@ High。単一のシグナリング URL では WebSocket の open が `connection
 - `connect()` が offer 生成 (`createOffer`) のあいだに `disconnect()` されたとき、`connect()` が reject し、その後 offer が届いても `RTCPeerConnection` を作らない
 - answer 送信後、ICE 完了前に `disconnect()` されたとき、`connect()` が reject する
 - タイムアウトまたは `disconnect()` のあとで残っていた接続処理が、再 `connect()` の `onclose` と接続タイムアウトを消さない
+- 接続済みのまま `connect()` を呼び直したとき、2 回目の接続試行の監視 interval が `disconnectWebSocket` の旧 ws の `onclose` を差し替えず、旧 ws の close が `connect()` を reject しない
 - `timeout` コールバックが throw しても `signalingTerminate()` と `connect()` の reject が走る
 - タイムアウト経路は `callbacks.disconnect` を発火しない (発火は 0030 が対象とする切断 4 系統に任せる)
 - モックは使わない。ブラウザの WebSocket をユニットテストで再現できない経路は、上記の制御フローがソース上で辿れることを完了条件にする
