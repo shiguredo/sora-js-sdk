@@ -3,7 +3,7 @@
 - Created: 2026-10-23
 - Completed: {YYYY-MM-DD}
 - Branch: feature/update-macos-runner
-- Polished: 2026-10-26
+- Polished: 2026-12-17
 - Reporter: @miosakuma
 
 ## 目的
