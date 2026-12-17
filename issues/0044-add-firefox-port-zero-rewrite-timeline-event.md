@@ -2,7 +2,7 @@
 
 - Priority: Medium
 - Created: 2026-06-11
-- Polished: 2026-10-16
+- Polished: 2026-12-17
 - Model: Opus 4.7
 - Branch: feature/add-firefox-port-zero-rewrite-timeline-event
 
@@ -159,16 +159,16 @@ private processOfferSdp(offerSdp: string): string {
 - `data` への追加フィールド (書き換え対象 mid、offer 全体の m-section 総数など)。`kinds` / `firefoxVersion` の 2 フィールドで確定し、本番計測の結果さらに必要と分かったら別 issue で拡張する
 - `processOfferSdp` メソッドの jsdoc (`カスタムコーデック対応用に offer SDP を処理するメソッド` 等) の更新。書き換え本体が 0015 で変わる予定のため、本 issue では既存 jsdoc に手を入れない
 - Firefox 環境での `processOfferSdp` 通過総回数 (= 分母) の観測。本 issue では「書き換えが発生した回数 (= 分子)」のみを観測する
-- **自動テストの追加 (vitest 単体テスト / Playwright Firefox による E2E テスト)。これは関連 issue 0045 (pending) で扱う**。**Firefox runner の基盤整備 (`playwright.config.ts` の Firefox プロジェクト有効化、`shouldSkipFirefoxTest()`、CI workflow、Firefox バイナリの install) は 0116 (open) で扱う**。本 issue では手動検証のみで動作確認する
+- **自動テストの追加 (vitest 単体テスト / Playwright Firefox による E2E テスト)。これは関連 issue 0045 (pending) で扱う**。**Firefox runner の基盤整備 (`playwright.config.ts` の Firefox プロジェクト有効化、`shouldSkipFirefoxTest()`、CI workflow、Firefox バイナリの install) は 0116 で整備済み**。本 issue では手動検証のみで動作確認する
 
 ## 完了条件
 
-- `src/utils.ts` に純粋関数 `rewriteOfferSdpPortZero(sdp: string): { sdp: string; kinds: ("audio" | "video")[] }` を追加する。配置位置は `addStereoToFmtp` 関数定義の直前 (`addStereoToFmtp` を含む SDP 書き換え系 export の隣) とし、両者の private helper が交ざらないように `compressMessage` / `decompressMessage` 等の後ろに揃える
+- `src/utils.ts` に純粋関数 `rewriteOfferSdpPortZero(sdp: string): { sdp: string; kinds: ("audio" | "video")[] }` を追加する。配置位置は `addStereoToFmtp` 関数定義の直前 (`createReceiverConnectionIdListMessage` の直後、DataChannel 関連の関数群と `addStereoToFmtp` の間) とする
 - `src/utils.ts` に純粋関数 `getFirefoxMajorVersion(userAgent: string): number | null` を追加する。配置位置は `isFirefox()` / `isChrome()` / `isSafari()` のブラウザ判定系 (`isFirefox` 関数定義) の直後、`createSignalingMessage` の前に揃える
 - `src/base.ts` の `processOfferSdp` を上記 §設計方針 の orchestrator イメージに従って書き換える。`processOfferSdp` メソッドは `private` のまま残し、`setRemoteDescription` からの呼び出し関係は変更しない。書き換えが発生したとき (`kinds.length > 0`) のみ `writePeerConnectionTimelineLog("firefox-port-zero-rewrite", { kinds, firefoxVersion })` を発行する
 - 既存の lint 対応コメント (`// lint 対応で引数を変更したりしないようにしてる`) と Firefox workaround の意図を説明する既存コメントは維持する
-- 既存テスト (`pnpm test` / 既存の Playwright プロジェクト) が退行なくそのまま通る
-- CHANGES.md の `## develop` セクション本体 (`### misc` ではない) の先頭 (現状は `[FIX]` エントリが 2 件あるため、それらすべての `[FIX]` エントリの前。`shiguredo-changelog` 規約の種別順 CHANGE → ADD → UPDATE → FIX に従った位置) に以下を追記する。`### misc` ではなく本体に置く理由: 本変更は `callbacks.timeline` に新規 eventType を発行する SDK の公開挙動の追加であり、SDK 利用者の観測可能な機能追加に該当するため (`shiguredo-changelog` 規約では機能に直接影響しない変更のみ `### misc` に置く)。担当者は実装者の GitHub ID に置き換えること:
+- 既存テスト (`vp test run` / 既存の Playwright プロジェクト) が退行なくそのまま通る
+- CHANGES.md の `## develop` セクション本体 (`### misc` ではない) の既存 `[ADD]` エントリの直後 (`### misc` の前。`shiguredo-changelog` 規約の種別順 CHANGE → ADD → UPDATE → FIX に従った位置) に以下を追記する。`### misc` ではなく本体に置く理由: 本変更は `callbacks.timeline` に新規 eventType を発行する SDK の公開挙動の追加であり、SDK 利用者の観測可能な機能追加に該当するため (`shiguredo-changelog` 規約では機能に直接影響しない変更のみ `### misc` に置く)。担当者は実装者の GitHub ID に置き換えること:
 
   ```
   - [ADD] Firefox 向け processOfferSdp の port=0 書き換えが発火したことを timeline event firefox-port-zero-rewrite として記録する
@@ -197,4 +197,4 @@ private processOfferSdp(offerSdp: string): string {
 
 - **0015 (`feature/fix-process-offer-sdp-port-zero`、pending)**: 同じ `processOfferSdp` の port=0 書き換えを mid 限定化して RFC 3264 rejected 表明を保護するバグ修正。`issues/pending/` にあり、pending 理由は「現行 Sora は port=0 を transceiver 解放にしか使わず、一括置換が実害を起こす経路は本番に存在しないため」。着手判断のトリガーは「Sora が rejected 用途で port=0 を送る仕様を導入した / Firefox 113+ で port=0 のまま `onremovetrack` 不発が再現した / サポート下限 113+ で workaround の必要性を再検証して必要と判定された」のいずれかであり、0044 の観測値はその判断材料となる。0044 は 0015 を支援する観測装置の追加として独立した issue (1 issue 1 カテゴリ規約) で分離する
 - **0045 (`feature/add-firefox-port-zero-rewrite-tests`、pending)**: 0044 で追加する `rewriteOfferSdpPortZero` / `getFirefoxMajorVersion` の単体テスト (vitest) と、`firefox-port-zero-rewrite` event 発火の Playwright Firefox による E2E テストを追加する。0044 マージ後の本番観測値が 0015 の再開判断にどの程度有用かを見極めてから、0045 の整備優先度を再検討する
-- **0116 (`feature/test-firefox-codec-simulcast`、open)**: Firefox E2E の基盤整備 (Firefox プロジェクト有効化、`shouldSkipFirefoxTest()`、CI workflow、Firefox バイナリの install) を行う。0045 はこの基盤を利用する
+- **0116 (`feature/test-firefox-codec-simulcast`、closed)**: Firefox E2E の基盤整備 (Firefox プロジェクト有効化、`shouldSkipFirefoxTest()`、CI workflow、Firefox バイナリの install) とコーデック / simulcast のテストを追加済み。0045 はこの基盤を利用する
