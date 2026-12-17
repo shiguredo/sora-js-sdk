@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: Opus 4.7
 - Branch: feature/add-video-params-tests
-- Polished: 2026-10-16
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -35,8 +35,8 @@ issue 0046 では「動的挙動は 1 ビットも変えない」を方針とし
 
 - `tests/utils.test.ts` に `videoVP9Params` / `videoH264Params` / `videoH265Params` / `videoAV1Params` の各々について少なくとも有効値 / undefined / 混在ケースのテストを追加する
 - 既存テストの修正は不要 (動的挙動は不変、純粋な追加のみ)
-- ローカルで `pnpm test` / `pnpm typecheck` / `pnpm lint` がすべて pass
-- `CHANGES.md` `## develop` `### misc` に `[ADD]` または `[UPDATE]` エントリ 1 件を追加する
+- ローカルで `vp test run` / `vp check` / `vp exec tsc --noEmit` が pass し、`vp fmt` で差分が出ないこと
+- `CHANGES.md` `## develop` の `### misc` に `[ADD]` エントリを 1 件追記する (機能影響なし、テスト追加のみ)
 
 ## スコープ外
 
