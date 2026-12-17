@@ -4,7 +4,8 @@
 - Created: 2026-09-10
 - Completed: {YYYY-MM-DD}
 - Branch: feature/update-pc-typedoc-example
-- Polished: 2026-10-17
+- Polished: 2026-12-17
+- Deps-Open: 0089
 
 ## 目的
 
@@ -26,7 +27,7 @@ Low。SDK の挙動には影響しない API ドキュメントの問題。0066 
 - `ConnectionBase.pc` の JSDoc に `@example` を追加する
 - 例のレシーバは `ConnectionBase` を継承する role 接続インスタンス (例: `sendrecv`) にする。`Sora.connection()` の戻り値 (`SoraConnection`) は `pc` プロパティを持たないため、`connection.pc` としない
 - 接続後に `sendrecv.pc` の `getStats()` で統計情報を取得する例を示す
-- 未接続時は `pc` が `null` であることに触れる (`@example` では null チェックの例示、または 0066 の `rpc` と同様に最小限の `@remarks` で補足する)
+- 未接続時は `pc` が `null` であることを `@example` 内の `if (sendrecv.pc !== null)` の null チェックで示す
 - コードフェンスは ` ```typescript ` を使い、0066 の設計方針 (トップレベル風の `await`、シグナリング URL の `wss://sora.example.com/signaling` 統一、1 例あたり 5 〜 15 行) と揃える
 
 ## 完了条件
@@ -44,3 +45,4 @@ Low。SDK の挙動には影響しない API ドキュメントの問題。0066 
 ## 関連 issue
 
 - **0066 (open)**: typedoc の @example を充実させる。メソッドが対象で `pc` プロパティは含まれていない
+- **0089 (open)**: `vp run doc` を TypeScript 7 で実行可能にする。完了条件にある `vp run doc` での `apidoc` 目視確認の前提であり、0089 の解消後に検証する
