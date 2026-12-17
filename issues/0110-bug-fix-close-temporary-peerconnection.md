@@ -3,7 +3,7 @@
 - Created: 2026-10-06
 - Completed: {YYYY-MM-DD}
 - Branch: feature/fix-close-temporary-peerconnection
-- Polished: 2026-10-14
+- Polished: 2026-12-17
 
 ## 目的
 
