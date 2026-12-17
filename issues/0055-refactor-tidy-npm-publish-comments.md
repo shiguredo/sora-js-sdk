@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: Opus 4.7
 - Branch: feature/refactor-tidy-npm-publish-comments
-- Polished: 2026-10-16
+- Polished: 2026-12-17
 
 ## 目的
 
@@ -41,6 +41,7 @@ Low。CI / publish ジョブの動作には影響しない。可読性・保守�
 ### 案 A: コメントを `npm publish` ステップの直前に戻す
 
 - コメントを `npm install -g npm@latest` ステップの直上から `npm publish` ステップの直上 (install と publish の間) へ移動し、配置でコメントの係り先を publish 経路に限定する
+- コメント文面は鮮度確認セクションの方針に従い、現役の不具合と断言しない過去形に書き換える (例: `# pnpm publish は CI では正常に動作しなかったため、npm publish で publish する (https://github.com/pnpm/pnpm/issues/4937、2026-09-19 に closed)`)
 - `npm install -g npm@latest` ステップの理由コメント (Trusted Publishing 要件) の付与は 0056 のスコープとし、本 issue ではコメントを付与しない
 - canary / latest 両経路で同じ整理を行う
 
@@ -48,6 +49,7 @@ Low。CI / publish ジョブの動作には影響しない。可読性・保守�
 
 - コメント位置はそのまま、文面を対象ステップが伝わる形に書き換える: `# pnpm publish は CI では正常に動作しなかったため、npm CLI を最新化して npm publish で publish する (https://github.com/pnpm/pnpm/issues/4937、2026-09-19 に closed)`
 - 行が伸びるが、コメントが「npm CLI の最新化 + `npm publish`」の 2 ステップ分の理由であることと、参照先が closed であることが文面で明示される
+- 0056 案 C が先に成立して `npm install -g npm@latest` が削除された場合は、コメント位置は `npm publish` ステップ直上に残るため、「npm CLI を最新化して」を外した文面 (案 A と同じ形) にする
 
 ### 鮮度確認
 
@@ -59,9 +61,9 @@ Low。CI / publish ジョブの動作には影響しない。可読性・保守�
 
 ## 完了条件
 
-- 両 publish ジョブ (`npm-publish-canary` / `npm-publish`) のコメントが、係り先 (説明対象のステップ) を誤解させない配置・文面になっている (0057 統合後は 1 ジョブで同様。0056 案 C が先に成立して `npm install -g npm@latest` が削除された場合は、コメントが `npm publish` ステップ直上に残る形になることを本 issue 側でも確認する)
+- 両 publish ジョブ (`npm-publish-canary` / `npm-publish`) のコメントが、係り先 (説明対象のステップ) を誤解させない配置・文面になっている (0057 統合後は 1 ジョブで同様。0056 案 C が先に成立して `npm install -g npm@latest` が削除された場合は、コメントが `npm publish` ステップ直上に残り、install ステップを前提とした文面になっていないことを本 issue 側でも確認する)
 - コメントの係り先を巡る誤読リスクが解消されている
-- 参照先 pnpm issue の現状確認結果 (2026-09-19 に closed・`not_planned`) と、コメントへの反映方針が PR 本文に明記されている
+- 実装時に再確認した参照先 pnpm issue の状態と、コメントへの反映方針が PR 本文に明記されている
 
 ## スコープ外
 
