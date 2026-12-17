@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: Opus 4.7
 - Branch: feature/add-null-input-tests-for-signaling-params
-- Polished: 2026-10-16
+- Polished: 2026-12-17
 
 ## 目的
 
